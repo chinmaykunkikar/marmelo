@@ -2,6 +2,8 @@
 
 A jelly bar full of ink, a pebble and a sheet of paper.
 
+![Pressing and stirring the jelly bar, resting the pebble on it, then taking a print on the paper](docs/marmelo.gif)
+
 - Press the bar and a blot of the next colour blooms underneath. Hold to keep pouring. Drag to stir the colours and play up and down eight notes.
 - Rest the pebble on the bar and the jelly sags around it while you play. Lift it off and the bar springs back.
 - Lay the paper on the bar to take a print of the ink. Click the print to save it as an image.
