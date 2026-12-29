@@ -1,0 +1,76 @@
+:root {
+  color-scheme: light;
+  --page: #f1f1ef;
+  --ink: #1a1a19;
+  --soft: #6f6e69;
+  --bar-width: min(80vw, 640px);
+  --unit: calc(var(--bar-width) / 3.26);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  min-height: 100svh;
+  display: grid;
+  place-content: center;
+  overflow: hidden;
+  background: var(--page);
+  color: var(--ink);
+  font: 500 16px/24px 'Instrument Sans', system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+.stage {
+  position: relative;
+  width: var(--bar-width);
+}
+
+canvas {
+  position: absolute;
+  left: calc(var(--unit) * -0.5);
+  top: calc(var(--unit) * -0.4);
+  width: calc(100% + var(--unit));
+  height: calc(var(--unit) * 1.75);
+  pointer-events: none;
+}
+
+.bar {
+  position: relative;
+  display: block;
+  width: 100%;
+  aspect-ratio: 3.916;
+  padding: 0;
+  border: 0;
+  border-radius: calc(var(--unit) * 0.2);
+  background: none;
+  cursor: pointer;
+  outline: none;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.bar:focus-visible::after {
+  content: '';
+  position: absolute;
+  inset: calc(var(--unit) * 0.05) -8px -8px;
+  border: 2px solid var(--ink);
+  border-radius: calc(var(--unit) * 0.26);
+}
+
+.label {
+  position: relative;
+  margin: calc(var(--unit) * 0.16) 0 0;
+  text-align: center;
+}
+
+.count {
+  display: block;
+  color: var(--soft);
+  font-variant-numeric: tabular-nums;
+}
