@@ -67,7 +67,7 @@ test('stays finite through hard hits on a slow computer', () => {
   assert.ok(heights(jelly).every((height) => Math.abs(height) < 5))
 })
 
-test('each ninth of the bar has its own rising tone', () => {
+test('each eighth of the bar has its own rising tone', () => {
   const zones = SCALE.map((_, i) => zoneAt(((i + 0.5) / SCALE.length - 0.5) * 2 * HALF_LENGTH))
   assert.deepEqual(zones, SCALE.map((_, i) => i))
   assert.equal(zoneAt(HALF_LENGTH), SCALE.length - 1)

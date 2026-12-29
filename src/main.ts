@@ -1,10 +1,10 @@
-import '@fontsource/instrument-sans/latin-500.css'
-import './style.css'
 import { clamp, HALF_DEPTH, HALF_LENGTH, HEIGHT, TILT_COS, TILT_SIN } from './geometry.ts'
 import { createGlass, type Frame, type Light } from './glass.ts'
 import { createInk } from './ink.ts'
 import { createJelly, type Touch } from './jelly.ts'
 import { createOpening } from './opening.ts'
+import { createPrint, PRINT_REACH } from './print.ts'
+import { createThing, type Point, type Spot } from './things.ts'
 import { createTones, zoneAt } from './tones.ts'
 
 type Finger = Touch & { stirredX: number; stirredZ: number; stirring: boolean; drop: number; zone: number }
@@ -17,12 +17,22 @@ const SLOW_FRAME = 24
 const SLOW_FRAMES_ALLOWED = 24
 const LAMP_AT_REST: Light = { x: -0.2, z: -2.4, glow: 0 }
 const LAMP_FOLLOW = 0.75
+const NUDGE_AFTER = 700
+const NUDGE_LASTS = 190
+const NUDGE = 0.17
+const PRINTING_LASTS = 420
+const PEBBLE_REACH = { x: 1.02, z: 0.12 }
+const PEBBLE_SEAT = { x: 0.55, z: 0 }
 
 const find = <T extends Element>(selector: string) => document.querySelector<T>(selector)!
 const bar = find<HTMLButtonElement>('.bar')
-const canvas = find<HTMLCanvasElement>('canvas')
-const countLabel = find<HTMLSpanElement>('.count')
+const canvas = find<HTMLCanvasElement>('.glass')
+const pebbleButton = find<HTMLButtonElement>('.pebble')
+const paperButton = find<HTMLButtonElement>('.paper')
+const paperName = find<HTMLSpanElement>('.paper .name')
+const announcement = find('.announcement')
 const calm = matchMedia('(prefers-reduced-motion: reduce)')
+const stacked = matchMedia('(max-width: 720px)')
 
 function start(gl: WebGL2RenderingContext) {
   const page = getComputedStyle(document.body)
@@ -37,11 +47,14 @@ function start(gl: WebGL2RenderingContext) {
   const opening = createOpening(ink, jelly.strike)
 
   const fingers = new Map<FingerId, Finger>()
+  let pebbleSeat: Spot | undefined
+  let printing = 0
+  let collectInk: ReturnType<typeof ink.copyAround> | undefined
   let isOpening = true
+  let touched = false
   let hovered = false
   let pointer: { x: number; y: number } | undefined
   let light = LAMP_AT_REST
-  let presses = 0
   let fervour = 0
   let keyAlong = 0.5
 
@@ -68,10 +81,18 @@ function start(gl: WebGL2RenderingContext) {
   }
 
   function render() {
-    draw(ink.refresh(), frame, jelly.pose(), light)
+    const pose = jelly.pose()
+    draw(ink.refresh(), frame, pose, light)
+    if (pebbleSeat) {
+      const slope = (jelly.surfaceAt(pebbleSeat.x - 0.15) - jelly.surfaceAt(pebbleSeat.x + 0.15)) / 0.3
+      pebble.place(frame.scale, pose.shear[0], clamp(slope * 0.5, -0.3, 0.3))
+    } else {
+      pebble.place(frame.scale)
+    }
+    paper.place(frame.scale)
   }
 
-  function toWorld({ x, y }: { x: number; y: number }) {
+  function toWorld({ x, y }: { x: number; y: number }): Point {
     const area = canvas.getBoundingClientRect()
     return {
       across: (x - area.x - frame.originX) / frame.scale,
@@ -124,16 +145,22 @@ function start(gl: WebGL2RenderingContext) {
     lastTime = now
     easeOffWhenSlow(interval)
 
-    if (isOpening) isOpening = opening.step(dt)
+    if (isOpening) {
+      isOpening = opening.step(dt)
+      if (!isOpening) setTimeout(nudgePebble, NUDGE_AFTER)
+    }
     fervour *= Math.exp(-1.1 * dt)
     stirWithFingers()
     ink.step(dt)
-    jelly.step(dt, { touches: [...fingers.values()], hovered, calm: calm.matches })
+    pebble.step(dt, jelly.surfaceAt, calm.matches)
+    paper.step(dt, jelly.surfaceAt, calm.matches)
+    jelly.step(dt, { touches: [...fingers.values()], load: pebbleSeat, hovered, calm: calm.matches })
     const lightIsMoving = moveLight(dt)
 
     render()
 
-    running = isOpening || fingers.size > 0 || ink.isWet() || jelly.isRestless() || lightIsMoving
+    const somethingMoves = jelly.isRestless() || pebble.isMoving() || paper.isMoving() || lightIsMoving
+    running = isOpening || fingers.size > 0 || ink.isWet() || somethingMoves
     if (running) requestAnimationFrame(tick)
   }
 
@@ -146,8 +173,7 @@ function start(gl: WebGL2RenderingContext) {
 
   function press(id: FingerId, x: number, z: number) {
     isOpening = false
-    presses += 1
-    countLabel.textContent = `${presses.toLocaleString()} ${presses === 1 ? 'press' : 'presses'}`
+    touched = true
     fervour = Math.min(1, fervour + 0.13)
     const drop = ink.pour(x, z)
     ink.hold(drop, true)
@@ -180,6 +206,64 @@ function start(gl: WebGL2RenderingContext) {
   function pressSomewhereNew() {
     keyAlong = (keyAlong + GOLDEN_STEP) % 1
     press('key', (keyAlong - 0.5) * 1.7 * HALF_LENGTH, (Math.random() - 0.5) * HALF_DEPTH)
+  }
+
+  const pebble = createThing(pebbleButton, {
+    home: () => (stacked.matches ? { x: 0.42, z: 1.12 } : { x: -1.98, z: 0.02 }),
+    reach: PEBBLE_REACH,
+    locate: toWorld,
+    wake,
+    land({ x, z }) {
+      pebbleSeat = { x, z }
+      pebbleButton.ariaPressed = 'true'
+      tones.play(zoneAt(x), 0.7)
+      if (!calm.matches) jelly.strike(x, -7)
+    },
+    leave({ x }) {
+      pebbleSeat = undefined
+      pebbleButton.ariaPressed = 'false'
+      if (!calm.matches) jelly.strike(x, 6)
+    },
+    tap: () => (pebble.isSeated() ? pebble.goHome() : pebble.goToBar(PEBBLE_SEAT)),
+  })
+
+  const print = createPrint(find('.print'), find('.paper .body img'))
+
+  function labelPaper(isPrinted: boolean) {
+    paperButton.classList.toggle('printed', isPrinted)
+    paperButton.ariaLabel = isPrinted ? 'Save print as an image' : 'Paper, take a print of the ink'
+    paperName.textContent = isPrinted ? 'Save print' : 'Paper'
+    announcement.textContent = isPrinted ? 'Print ready' : 'Print saved'
+  }
+
+  const paper = createThing(paperButton, {
+    home: () => (stacked.matches ? { x: -0.42, z: 1.12 } : { x: 2.1, z: 0.02 }),
+    reach: { x: HALF_LENGTH - PRINT_REACH, z: 0 },
+    locate: toWorld,
+    wake,
+    land({ x }) {
+      collectInk = ink.copyAround(x, PRINT_REACH)
+      printing = setTimeout(paper.goHome, PRINTING_LASTS)
+      if (!calm.matches) jelly.strike(x, -6)
+    },
+    leave({ x }) {
+      clearTimeout(printing)
+      if (collectInk && print.make(collectInk())) labelPaper(true)
+      collectInk = undefined
+      if (!calm.matches) jelly.strike(x, 4)
+    },
+    tap() {
+      if (paper.isSeated() || paper.isMoving()) return
+      if (!paperButton.classList.contains('printed')) return paper.goToBar({ x: 0, z: 0 })
+      print.save()
+      labelPaper(false)
+    },
+  })
+
+  function nudgePebble() {
+    if (touched || calm.matches) return
+    pebble.slideNearHome(stacked.matches ? { x: 0, z: -NUDGE } : { x: NUDGE, z: 0 })
+    setTimeout(pebble.slideNearHome, NUDGE_LASTS)
   }
 
   function surfacePoint(event: PointerEvent): [x: number, z: number] {
@@ -223,6 +307,7 @@ function start(gl: WebGL2RenderingContext) {
 
   const playsBar = (event: KeyboardEvent) => {
     if (event.metaKey || event.ctrlKey || event.altKey) return false
+    if (document.activeElement?.classList.contains('thing')) return false
     return event.key === ' ' || (event.key === 'Enter' && document.activeElement === bar)
   }
   addEventListener('keydown', (event) => {
@@ -232,10 +317,17 @@ function start(gl: WebGL2RenderingContext) {
   })
   addEventListener('keyup', (event) => {
     if (event.key !== ' ' && event.key !== 'Enter') return
+    if (!fingers.has('key')) return
     event.preventDefault()
     release('key')
   })
   addEventListener('blur', () => [...fingers.keys()].forEach(release))
+
+  for (const button of [pebbleButton, paperButton]) button.addEventListener('pointerdown', () => (touched = true))
+  stacked.addEventListener('change', () => {
+    pebble.slideNearHome()
+    paper.slideNearHome()
+  })
 
   canvas.addEventListener('webglcontextlost', (event) => event.preventDefault())
   canvas.addEventListener('webglcontextrestored', () => location.reload())
@@ -256,5 +348,5 @@ const gl = canvas.getContext('webgl2', { alpha: false, antialias: false, powerPr
 if (gl) {
   start(gl)
 } else {
-  countLabel.textContent = 'This needs a browser with WebGL 2'
+  find('main').textContent = 'This needs a browser with WebGL 2'
 }

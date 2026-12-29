@@ -1,5 +1,5 @@
 import { createPass } from './gl.ts'
-import { HALF_DEPTH, HALF_LENGTH } from './geometry.ts'
+import { alongBar, clamp, HALF_DEPTH, HALF_LENGTH } from './geometry.ts'
 import inkFragment from './shaders/ink.frag?raw'
 
 type Drop = {
@@ -15,12 +15,13 @@ type Drop = {
 }
 type Stroke = [x: number, z: number, dx: number, dz: number]
 
-const DYES = ['#3b3ddf', '#f8e157', '#ef5420', '#dacbf5', '#18181b', '#a8d9f8', '#f3a68a', '#f7f7f3', '#adeabd'].map(
-  (hex) => [1, 3, 5].map((start) => parseInt(hex.slice(start, start + 2), 16) / 255),
-)
-const CLEAR = [0.965, 0.968, 0.972] as const
+const toChannels = (hex: string) =>
+  [1, 3, 5].map((start) => parseInt(hex.slice(start, start + 2), 16) / 255) as [number, number, number]
 
-const SHEET = { width: 1280, height: 272 }
+const DYES = ['#d95a45', '#34355a', '#f7c948', '#a9cbe8', '#fbf6ea', '#e8743f'].map(toChannels)
+const CLEAR = toChannels('#fbf6ea')
+
+const SHEET = { width: 1536, height: 472 }
 const MAX_DROPS = 8
 const BLOOM_SECONDS = 0.55
 const POUR_AFTER = 0.3
@@ -109,10 +110,10 @@ export function createInk(gl: WebGL2RenderingContext) {
       .map((drop) => ({ ...drop, baked: radiusOf(drop) }))
   }
 
-  function pour(x: number, z: number, size = 0.13 + Math.random() * 0.1) {
+  function pour(x: number, z: number, size = 0.14 + Math.random() * 0.1, dye = poured % DYES.length) {
     if (drops.length === MAX_DROPS) bakeOldest()
     const id = poured++
-    drops = [...drops, { id, x, z, size, age: 0, poured: 0, held: false, baked: 0, dye: DYES[id % DYES.length] }]
+    drops = [...drops, { id, x, z, size, age: 0, poured: 0, held: false, baked: 0, dye: DYES[dye] }]
     return id
   }
 
@@ -148,7 +149,32 @@ export function createInk(gl: WebGL2RenderingContext) {
     return shown.texture
   }
 
-  return { pour, hold, stir, step, finishBlooming, refresh, isWet: () => drops.length > 0 }
+  function copyAround(x: number, reach: number) {
+    refresh()
+    const width = Math.round((reach / HALF_LENGTH) * SHEET.width)
+    const left = clamp(Math.round(alongBar(x) * SHEET.width - width / 2), 0, SHEET.width - width)
+    const pixels = new Uint8ClampedArray(width * SHEET.height * 4)
+    const copy = gl.createBuffer()
+    gl.bindFramebuffer(gl.FRAMEBUFFER, shown.target)
+    gl.bindBuffer(gl.PIXEL_PACK_BUFFER, copy)
+    gl.bufferData(gl.PIXEL_PACK_BUFFER, pixels.length, gl.STREAM_READ)
+    gl.readPixels(left, 0, width, SHEET.height, gl.RGBA, gl.UNSIGNED_BYTE, 0)
+    gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null)
+    const copied = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0)!
+    gl.flush()
+
+    return function collect() {
+      gl.clientWaitSync(copied, 0, 0)
+      gl.bindBuffer(gl.PIXEL_PACK_BUFFER, copy)
+      gl.getBufferSubData(gl.PIXEL_PACK_BUFFER, 0, pixels)
+      gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null)
+      gl.deleteBuffer(copy)
+      gl.deleteSync(copied)
+      return new ImageData(pixels, width, SHEET.height)
+    }
+  }
+
+  return { pour, hold, stir, step, finishBlooming, refresh, copyAround, isWet: () => drops.length > 0 }
 }
 
 export type Ink = ReturnType<typeof createInk>

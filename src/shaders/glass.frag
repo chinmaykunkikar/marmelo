@@ -20,9 +20,9 @@ const float BELLY = .022;
 const float SQUEEZE = .11;
 const float CAMBER = .28;
 
-const float HAZE_LEVEL = 4.;
-const float HAZE_STEP = .06;
-const float SHADOW_REACH = .32;
+const float HAZE_LEVEL = 5.;
+const float HAZE_STEP = .08;
+const float SHADOW_REACH = .36;
 
 uniform sampler2D uInk;
 uniform vec2 uCanvas;
@@ -36,6 +36,7 @@ uniform vec3 uPage;
 uniform float uCrown[CROWN_TERMS];
 uniform vec2 uShear;
 uniform vec3 uPoke;
+uniform vec3 uDish;
 uniform float uPresence;
 uniform vec2 uLamp;
 uniform float uGlow;
@@ -59,22 +60,27 @@ float crown(float x) {
   return softened * max(uPresence, .1);
 }
 
+float bulgeAt(float rise) { return SQUEEZE * (inversesqrt(max(rise, .25)) - 1.); }
+
 float jelly(vec3 p) {
   float rise = crown(p.x);
   float height = uHeight * rise;
   float t = clamp(p.y / height, 0., 1.);
   p.xz -= uShear * t * t;
 
-  float spread = SQUEEZE * (inversesqrt(max(rise, .25)) - 1.) + BELLY * sin(PI * t) - TAPER * t * t;
+  float spread = bulgeAt(rise) + BELLY * sin(PI * t) - TAPER * t * t;
   float side = roundedRect(p.xz, uHalf + spread, CORNER + max(spread, 0.));
 
   vec2 fromPoke = p.xz - uPoke.xy;
-  float sag = uPoke.z * exp(-10. * dot(fromPoke, fromPoke)) + CAMBER * p.z * p.z;
+  vec2 fromDish = p.xz - uDish.xy;
+  float hollows = uPoke.z * exp(-10. * dot(fromPoke, fromPoke)) + uDish.z * exp(-10. * dot(fromDish, fromDish));
+  float sag = hollows + CAMBER * p.z * p.z;
   float middle = .5 * height;
   float lid = abs(p.y + sag * smoothstep(.2, 1., t) - middle) - middle;
 
   vec2 shell = vec2(side, lid) + EDGE;
-  return length(max(shell, 0.)) + min(max(shell.x, shell.y), 0.) - EDGE;
+  float steepness = 1. + 1.9 * sag / height;
+  return (length(max(shell, 0.)) + min(max(shell.x, shell.y), 0.) - EDGE) / steepness;
 }
 
 vec3 normalAt(vec3 p) {
@@ -107,7 +113,7 @@ float studioLights(vec3 dir) {
 }
 
 vec3 studioWalls(vec3 dir) {
-  return mix(vec3(.56, .55, .53), vec3(.97), smoothstep(-.25, .85, dir.y));
+  return mix(toLinear(uPage) * .55 + .2, vec3(.97), smoothstep(-.25, .85, dir.y));
 }
 
 vec2 inkUv(vec2 at) { return clamp(at / uHalf * .5 + .5, .002, .998); }
@@ -138,9 +144,11 @@ vec3 throughTheJelly(vec3 p, vec3 dir) {
     carried *= .91;
   }
 
-  vec2 dispersion = dir.xz * .009;
-  vec3 ink = vec3(inkAt(p.xz + dispersion).r, inkAt(p.xz).g, inkAt(p.xz - dispersion).b);
-  float wall = landed ? -roundedRect(p.xz, uHalf, CORNER) : .25;
+  float bulge = bulgeAt(crown(p.x));
+  vec2 at = vec2(p.x, p.z * uHalf.y / (uHalf.y + bulge));
+  vec2 dispersion = dir.xz * .006;
+  vec3 ink = vec3(inkAt(at + dispersion).r, inkAt(at).g, inkAt(at - dispersion).b);
+  float wall = landed ? -roundedRect(p.xz, uHalf + bulge, CORNER + max(bulge, 0.)) : .25;
   return ink * gatheredLight(p.xz, wall) * (1. + .2 * uGlow) * carried * exp(-.15 * min(travelled, 1.2));
 }
 
@@ -182,16 +190,16 @@ vec3 inkHaze(vec2 at) {
 
 vec3 tabletop(vec2 at) {
   vec2 table = vec2(at.x, at.y / uTilt.x);
-  vec2 lightDrift = vec2(.07, .13);
+  vec2 lightDrift = vec2(.1, .16);
   float contact = roundedRect(table - .15 * lightDrift, uHalf, CORNER);
   float thrown = roundedRect(table - lightDrift * uPresence - uShear * .4, uHalf - .04, CORNER);
   if (min(contact, thrown) > SHADOW_REACH) return uPage;
 
   vec3 stain = inkHaze(table - lightDrift);
-  float pool = uPresence * (.5 + .3 * uGlow) * (1. - smoothstep(-.12, SHADOW_REACH, thrown));
-  float crease = .4 * uPresence * exp(-24. * max(contact, 0.));
-  vec3 ground = toLinear(uPage) * mix(vec3(1.), stain * .8 + .12, pool);
-  return toDisplay(ground * (1. - crease * (1. - .5 * stain)));
+  float pool = uPresence * (.66 + .2 * uGlow) * (1. - smoothstep(-.12, SHADOW_REACH, thrown));
+  float crease = .5 * uPresence * exp(-24. * max(contact, 0.));
+  vec3 ground = toLinear(uPage) * (mix(vec3(1.), stain * .55 + .16, pool) + stain * .34 * pool);
+  return toDisplay(ground * (1. - crease * (1. - .45 * stain)));
 }
 
 float grain(vec2 pixel) {

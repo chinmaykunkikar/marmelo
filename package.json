@@ -9,9 +9,6 @@
     "preview": "vite preview",
     "test": "node --test 'test/*.test.ts'"
   },
-  "dependencies": {
-    "@fontsource/instrument-sans": "^6.0.0"
-  },
   "devDependencies": {
     "typescript": "~7.1.2",
     "vite": "^8.4.5"

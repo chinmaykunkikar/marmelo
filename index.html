@@ -5,17 +5,30 @@
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="color-scheme" content="light" />
-    <meta name="theme-color" content="#f1f1ef" />
-    <meta name="description" content="A jelly space bar full of ink. Press it, hold it, drag it." />
+    <meta name="theme-color" content="#d4dde2" />
+    <meta name="description" content="A jelly space bar full of ink. Press it, stir it, rest a pebble on it, take a print." />
     <title>Marmelo</title>
+    <link rel="stylesheet" href="/src/style.css" />
   </head>
   <body>
     <main>
       <div class="stage">
-        <canvas aria-hidden="true"></canvas>
-        <button class="bar" type="button" aria-label="Space, a jelly bar to press"></button>
+        <canvas class="glass" aria-hidden="true"></canvas>
+        <button class="bar" type="button" aria-label="Jelly bar, press to pour ink"></button>
+        <button class="thing pebble" type="button" aria-label="Pebble, rest it on the jelly bar" aria-pressed="false">
+          <img class="shadow" src="/src/assets/pebble-shadow.webp" alt="" draggable="false" />
+          <img class="shadow far" src="/src/assets/pebble-shadow.webp" alt="" draggable="false" />
+          <span class="body"><img src="/src/assets/pebble.webp" alt="" draggable="false" /></span>
+          <span class="name" aria-hidden="true">Pebble</span>
+        </button>
+        <button class="thing paper" type="button" aria-label="Paper, take a print of the ink">
+          <img class="shadow" src="/src/assets/paper-shadow.webp" alt="" draggable="false" />
+          <img class="shadow far" src="/src/assets/paper-shadow.webp" alt="" draggable="false" />
+          <span class="body"><img src="/src/assets/paper.webp" alt="" draggable="false" /><canvas class="print"></canvas></span>
+          <span class="name" aria-hidden="true">Paper</span>
+        </button>
       </div>
-      <p class="label">Space <span class="count">Press it</span></p>
+      <p class="announcement" role="status"></p>
     </main>
     <script type="module" src="/src/main.ts"></script>
   </body>

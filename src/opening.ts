@@ -1,18 +1,22 @@
 import { HALF_LENGTH } from './geometry.ts'
 import type { Ink } from './ink.ts'
 
+const [RED, NAVY, YELLOW, SKY, CREAM, ORANGE] = [0, 1, 2, 3, 4, 5]
+
 const FIRST_DROPS = [
-  { x: -0.2, z: 0.05, size: 0.42 },
-  { x: -0.78, z: -0.12, size: 0.3 },
-  { x: 0.66, z: 0.04, size: 0.34 },
-  { x: 0.28, z: -0.14, size: 0.26 },
-  { x: -0.44, z: 0.14, size: 0.12 },
-  { x: 0.92, z: 0.05, size: 0.26 },
-  { x: -0.95, z: 0.1, size: 0.24 },
-  { x: 0.08, z: 0.1, size: 0.13 },
-  { x: -0.6, z: 0.02, size: 0.26 },
-  { x: 0.46, z: 0.05, size: 0.16 },
-  { x: 0.8, z: -0.08, size: 0.12 },
+  { x: -1.15, z: 0, size: 0.5, dye: NAVY },
+  { x: -0.7, z: 0.1, size: 0.4, dye: SKY },
+  { x: -0.25, z: -0.1, size: 0.42, dye: RED },
+  { x: 0.25, z: 0.1, size: 0.42, dye: CREAM },
+  { x: 0.7, z: -0.1, size: 0.42, dye: SKY },
+  { x: 1.1, z: 0.1, size: 0.42, dye: RED },
+  { x: -0.95, z: 0.05, size: 0.22, dye: CREAM },
+  { x: -0.45, z: 0, size: 0.18, dye: YELLOW },
+  { x: 0.05, z: 0.02, size: 0.28, dye: NAVY },
+  { x: 0.5, z: 0, size: 0.2, dye: ORANGE },
+  { x: 0.95, z: -0.02, size: 0.18, dye: YELLOW },
+  { x: -0.98, z: -0.1, size: 0.17, dye: NAVY },
+  { x: -1.16, z: 0.16, size: 0.1, dye: ORANGE },
 ]
 const FIRST_DROP_AT = 0.2
 const DROP_GAP = 0.055
@@ -22,7 +26,7 @@ const CALM_SWIRL_STEPS = 60
 
 const swirl = (progress: number) => ({
   x: (progress * 1.8 - 0.9) * HALF_LENGTH,
-  z: Math.sin(progress * 11) * 0.15,
+  z: Math.sin(progress * 19) * 0.27,
 })
 
 export function createOpening(ink: Ink, strike: (x: number, speed: number) => void) {
@@ -31,9 +35,9 @@ export function createOpening(ink: Ink, strike: (x: number, speed: number) => vo
   let swirled = 0
 
   function dropNext() {
-    const { x, z, size } = FIRST_DROPS[dropped++]
-    ink.pour(x * HALF_LENGTH, z, size)
-    strike(x * HALF_LENGTH, -3)
+    const { x, z, size, dye } = FIRST_DROPS[dropped++]
+    ink.pour(x, z, size, dye)
+    strike(x, -3)
   }
 
   function swirlTo(progress: number) {

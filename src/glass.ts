@@ -26,6 +26,7 @@ export function createGlass(gl: WebGL2RenderingContext, page: [number, number, n
     gl.uniform1fv(pass.at('uCrown'), pose.crown)
     gl.uniform2f(pass.at('uShear'), ...pose.shear)
     gl.uniform3f(pass.at('uPoke'), ...pose.poke)
+    gl.uniform3f(pass.at('uDish'), ...pose.dish)
     gl.uniform1f(pass.at('uPresence'), pose.presence)
     gl.uniform2f(pass.at('uLamp'), light.x, light.z)
     gl.uniform1f(pass.at('uGlow'), light.glow)

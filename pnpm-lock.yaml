@@ -7,10 +7,6 @@ settings:
 importers:
 
   .:
-    dependencies:
-      '@fontsource/instrument-sans':
-        specifier: ^6.0.0
-        version: 6.0.0
     devDependencies:
       typescript:
         specifier: ~7.1.2
@@ -20,9 +16,6 @@ importers:
         version: 8.4.6
 
 packages:
-
-  '@fontsource/instrument-sans@6.0.0':
-    resolution: {integrity: sha512-5It9zpRdEV/Wajl2mVsX9aJtpxNJYbAnfTycJk6/I5lpE+V14A8ms9BLRYH9QgHUR2zXyCyP/WUrnkBylkKbtQ==}
 
   '@oxc-project/types@0.164.0':
     resolution: {integrity: sha512-1JjEcP70HexWwqyVcprAljkmeuPuX455ayiUrqnbXEt3NeN/N0+qxCkln3Gywccyd625TfmrqY3nwoLyKO6r6g==}
@@ -433,8 +426,6 @@ packages:
         optional: true
 
 snapshots:
-
-  '@fontsource/instrument-sans@6.0.0': {}
 
   '@oxc-project/types@0.164.0': {}
 

@@ -1,6 +1,6 @@
-export const HALF_LENGTH = 1.63
-export const HALF_DEPTH = 0.34
-export const HEIGHT = 0.48
+export const HALF_LENGTH = 1.3
+export const HALF_DEPTH = 0.4
+export const HEIGHT = 0.54
 
 const TILT = (35 * Math.PI) / 180
 export const TILT_COS = Math.cos(TILT)

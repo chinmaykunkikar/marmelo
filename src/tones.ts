@@ -1,17 +1,17 @@
 import { alongBar } from './geometry.ts'
 
-export const SCALE = [220, 261.63, 293.66, 329.63, 392, 440, 523.25, 587.33, 659.25]
+export const SCALE = [196, 220, 246.94, 293.66, 369.99, 392, 440, 493.88]
 
 const PARTIALS = [
-  { ratio: 1, level: 1, startsAt: 1.06 },
-  { ratio: 0.5, level: 0.8, startsAt: 1.5 },
-  { ratio: 2.756, level: 0.2, startsAt: 1 },
+  { ratio: 1, level: 1, ring: 0.95 },
+  { ratio: 2, level: 0.3, ring: 0.45 },
+  { ratio: 5.4, level: 0.05, ring: 0.09 },
 ]
-const PEAK = 0.11
+const PEAK = 0.13
 const SILENCE = 0.0001
-const ATTACK = 0.006
-const GLIDE = 0.05
-const RING = 0.42
+const ATTACK = 0.008
+const DROPLET_FROM = 0.9
+const GLIDE = 0.06
 
 export const zoneAt = (x: number) => Math.min(SCALE.length - 1, Math.floor(alongBar(x) * SCALE.length))
 
@@ -32,27 +32,26 @@ export function createTones() {
   function play(zone: number, level: number) {
     context ??= new AudioContext()
     const audio = context
-    if (audio.state === 'running') return ring(audio, zone, level)
-    waiting = () => ring(audio, zone, level)
+    if (audio.state === 'running') return sound(audio, zone, level)
+    waiting = () => sound(audio, zone, level)
     resume()
   }
 
-  function ring(context: AudioContext, zone: number, level: number) {
+  function sound(context: AudioContext, zone: number, level: number) {
     const now = context.currentTime
-    const envelope = new GainNode(context, { gain: SILENCE })
-    envelope.gain.setValueAtTime(SILENCE, now)
-    envelope.gain.exponentialRampToValueAtTime(PEAK * level, now + ATTACK)
-    envelope.gain.exponentialRampToValueAtTime(SILENCE, now + RING)
-    envelope.connect(context.destination)
+    for (const { ratio, level: share, ring } of PARTIALS) {
+      const frequency = SCALE[zone] * ratio
+      const envelope = new GainNode(context, { gain: SILENCE })
+      envelope.gain.setValueAtTime(SILENCE, now)
+      envelope.gain.exponentialRampToValueAtTime(PEAK * level * share, now + ATTACK)
+      envelope.gain.exponentialRampToValueAtTime(SILENCE, now + ring)
 
-    for (const partial of PARTIALS) {
-      const frequency = SCALE[zone] * partial.ratio
-      const oscillator = new OscillatorNode(context, { frequency: frequency * partial.startsAt })
-      oscillator.frequency.setValueAtTime(frequency * partial.startsAt, now)
+      const oscillator = new OscillatorNode(context, { frequency: frequency * DROPLET_FROM })
+      oscillator.frequency.setValueAtTime(frequency * DROPLET_FROM, now)
       oscillator.frequency.exponentialRampToValueAtTime(frequency, now + GLIDE)
-      oscillator.connect(new GainNode(context, { gain: partial.level })).connect(envelope)
+      oscillator.connect(envelope).connect(context.destination)
       oscillator.start(now)
-      oscillator.stop(now + RING)
+      oscillator.stop(now + ring)
     }
   }
 

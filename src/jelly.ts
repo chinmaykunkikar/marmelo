@@ -1,10 +1,9 @@
-import { alongBar } from './geometry.ts'
+import { alongBar, HEIGHT } from './geometry.ts'
+import { advance, approach, isRestless, still, type Feel, type Spring } from './spring.ts'
 
 export type Touch = { x: number; z: number; startX: number; startZ: number }
-export type Mood = { touches: Touch[]; hovered: boolean; calm: boolean }
-
-type Spring = { at: number; velocity: number }
-type Feel = { stiffness: number; damping: number }
+export type Load = { x: number; z: number }
+export type Mood = { touches: Touch[]; load?: Load; hovered: boolean; calm: boolean }
 
 const MODE_COUNT = 7
 const PROFILE_SAMPLES = 64
@@ -13,6 +12,11 @@ const LONGEST_STEP = 0.004
 const DENT_WIDTH = 0.1
 const DENT_DEPTH = 0.66
 const PRESSED_SINK = 0.07
+const LOADED_DENT = 0.62
+const LOADED_SINK = 0.05
+const DISH_DEPTH = 0.1
+const LOWEST = 0.3
+const HIGHEST = 2
 const HOVER_LIFT = 0.05
 
 const SHEAR_REACH = { x: 0.16, z: 0.1 }
@@ -25,7 +29,7 @@ const MODE_FEEL: Feel[] = Array.from({ length: MODE_COUNT }, (_, k) => ({
   damping: 10 + 2.6 * k,
 }))
 
-const asleep: Spring = { at: 0, velocity: 0 }
+const asleep = still(0)
 
 const bump = (distance: number) => Math.exp(-(distance * distance) / (2 * DENT_WIDTH * DENT_WIDTH))
 
@@ -51,22 +55,19 @@ const toPolynomial = (modes: number[]) =>
 export const heightAt = (crown: number[], along: number) =>
   crown.reduceRight((height, coefficient) => height * Math.cos(Math.PI * along) + coefficient, 0)
 
-const advance = (spring: Spring, target: number, feel: Feel, dt: number): Spring => {
-  const force = (target - spring.at) * feel.stiffness - spring.velocity * feel.damping
-  const velocity = spring.velocity + force * dt
-  return { at: spring.at + velocity * dt, velocity }
+const softened = (height: number) => {
+  const spare = Math.min(height, HIGHEST) - LOWEST
+  return LOWEST + 0.5 * (spare + Math.sqrt(spare * spare + 0.02))
 }
 
-const approach = (value: number, target: number, rate: number, dt: number) =>
-  value + (target - value) * (1 - Math.exp(-rate * dt))
-
-const isRestless = (spring: Spring, target: number) =>
-  Math.abs(spring.velocity) > 0.004 || Math.abs(spring.at - target) > 0.001
-
-const modeTargets = ({ touches, hovered }: Mood) => {
-  const dents = toModes((along) => Math.max(0, ...touches.map((touch) => bump(along - alongBar(touch.x)))))
-  const rest = 1 + (hovered ? HOVER_LIFT : 0) - (touches.length ? PRESSED_SINK : 0)
-  return dents.map((dent, k) => (k === 0 ? rest : 0) - dent * DENT_DEPTH)
+const modeTargets = ({ touches, load, hovered }: Mood) => {
+  const dents = [
+    ...touches.map(({ x }) => ({ centre: alongBar(x), depth: DENT_DEPTH })),
+    ...(load ? [{ centre: alongBar(load.x), depth: LOADED_DENT }] : []),
+  ]
+  const profile = toModes((along) => Math.max(0, ...dents.map(({ centre, depth }) => depth * bump(along - centre))))
+  const rest = 1 + (hovered ? HOVER_LIFT : 0) - (touches.length ? PRESSED_SINK : 0) - (load ? LOADED_SINK : 0)
+  return profile.map((dent, k) => (k === 0 ? rest : 0) - dent)
 }
 
 const shearTargets = (touch?: Touch) => {
@@ -81,6 +82,7 @@ export function createJelly() {
   let modes: Spring[] = Array.from({ length: MODE_COUNT }, () => asleep)
   let shear = { x: asleep, z: asleep }
   let poke = { x: 0, z: 0, depth: asleep }
+  let dish = { x: 0, z: 0, depth: asleep }
   let presence = 0
   let restless = true
 
@@ -89,13 +91,16 @@ export function createJelly() {
     const heights = modeTargets(mood)
     const lean = shearTargets(touch)
     const depth = touch ? POKE_DEPTH : 0
+    const hollow = mood.load ? DISH_DEPTH : 0
+    dish = { ...dish, ...mood.load }
 
     if (mood.calm) {
-      modes = heights.map((at) => ({ at, velocity: 0 }))
+      restless = modes.some((mode, k) => mode.at !== heights[k])
+      modes = heights.map(still)
       shear = { x: asleep, z: asleep }
-      poke = { x: touch?.x ?? poke.x, z: touch?.z ?? poke.z, depth: { at: depth, velocity: 0 } }
+      poke = { x: touch?.x ?? poke.x, z: touch?.z ?? poke.z, depth: still(depth) }
+      dish = { ...dish, depth: still(hollow) }
       presence = 1
-      restless = false
       return
     }
 
@@ -114,6 +119,7 @@ export function createJelly() {
         z: approach(poke.z, touch?.z ?? poke.z, 40, slice),
         depth: advance(poke.depth, depth, POKE_FEEL, slice),
       }
+      dish = { ...dish, depth: advance(dish.depth, hollow, POKE_FEEL, slice) }
     }
     presence = approach(presence, 1, 14, dt)
 
@@ -122,7 +128,8 @@ export function createJelly() {
       modes.some((mode, k) => isRestless(mode, heights[k])) ||
       isRestless(shear.x, lean.x) ||
       isRestless(shear.z, lean.z) ||
-      isRestless(poke.depth, depth)
+      isRestless(poke.depth, depth) ||
+      isRestless(dish.depth, hollow)
   }
 
   function strike(x: number, speed: number) {
@@ -131,14 +138,23 @@ export function createJelly() {
     modes = modes.map((mode, k) => ({ ...mode, velocity: mode.velocity + push[k] * speed }))
   }
 
+  const crown = () => toPolynomial(modes.map((mode) => mode.at))
+
+  function surfaceAt(x: number) {
+    const hollow = dish.depth.at * Math.exp(-10 * (x - dish.x) ** 2)
+    return HEIGHT * softened(heightAt(crown(), alongBar(x))) - hollow
+  }
+
   return {
     step,
     strike,
+    surfaceAt,
     isRestless: () => restless,
     pose: () => ({
-      crown: toPolynomial(modes.map((mode) => mode.at)),
+      crown: crown(),
       shear: [shear.x.at, shear.z.at] as const,
       poke: [poke.x, poke.z, poke.depth.at] as const,
+      dish: [dish.x, dish.z, dish.depth.at] as const,
       presence,
     }),
   }
