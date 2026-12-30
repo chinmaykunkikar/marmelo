@@ -2,6 +2,8 @@
 
 A jelly bar full of ink, a pebble and a sheet of paper.
 
+Play with it at [chinmaykunkikar.github.io/marmelo](https://chinmaykunkikar.github.io/marmelo/).
+
 ![Pressing and stirring the jelly bar, resting the pebble on it, then taking a print on the paper](docs/marmelo.gif)
 
 - Press the bar and a blot of the next colour blooms underneath. Hold to keep pouring. Drag to stir the colours and play up and down eight notes.
